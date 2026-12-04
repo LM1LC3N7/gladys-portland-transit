@@ -1,6 +1,6 @@
 {
   "name": "gladys-portland-transit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Unofficial Portland, Oregon transit integration for Gladys Assistant: next arrivals at your stops and service alerts, read from the public web services of developer.trimet.org (Arrivals V2, Alerts V2) with your own free AppID.",
   "type": "module",

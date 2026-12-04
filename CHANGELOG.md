@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04
+
 ### Added
 
 - The next arrivals at up to six stops of the Portland, Oregon area (Arrivals
@@ -47,3 +49,6 @@ the notes of the version's GitHub Release.
 - The print kept with a pause is two salted 8-bit prints, both to match after a
   restart, and it follows the salt of `/data` when memory and file are merged.
 - The real-clock test no longer fails at random (half the gap, not 0.9).
+
+[Unreleased]: https://github.com/LM1LC3N7/gladys-portland-transit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-portland-transit/releases/tag/v0.1.1
