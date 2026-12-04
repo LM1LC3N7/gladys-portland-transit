@@ -55,8 +55,9 @@ test('each request is counted in /data before it leaves, the alerts too', async 
     ['arrivals', 3],
   ]);
   assert.equal(store.data.quota.day, TODAY);
-  // The AppID itself is nowhere in /data: a salted 8-bit print only.
-  assert.match(store.data.quota.key, /^[0-9a-f]{2}$/);
+  // Nothing of the AppID is in /data, not even a print: the day and the count only.
+  assert.deepEqual(Object.keys(store.data.quota).sort(), ['count', 'day']);
+  assert.doesNotMatch(JSON.stringify(store.data), new RegExp(APP_ID));
 });
 
 test('a spent budget stops every request until the next Portland day; the count survives a restart', async (t) => {
@@ -65,7 +66,7 @@ test('a spent budget stops every request until the next Portland day; the count 
   const store = createMemoryStore({
     salt: SALT,
     lastAttemptAt: START - HOUR,
-    quota: { day: TODAY, count: 4999, key: printOf(SALT, 'quota', APP_ID) },
+    quota: { day: TODAY, count: 4999 },
   });
   const s = await setup({ store, config });
   t.after(() => s.app.stop());
@@ -127,18 +128,27 @@ test('a refused AppID (403 and its text): never sent again on its own, even afte
   assert.ok(again.api.calls.length >= 1);
 });
 
-test('an AppID error inside a 200 answer is a refusal too', async (t) => {
-  const store = createMemoryStore();
-  const s = await setup({
-    store,
-    api: createApi((call, a) =>
-      call.kind === 'arrivals' ? errorDoc('Invalid appID') : defaultWorld(call, a),
-    ),
-  });
-  t.after(() => s.app.stop());
-  await s.begin();
-  assert.match(statusEn(s.fake), /refused the AppID/);
-  assert.equal(s.api.calls.length, 1);
+test('an error naming the appID inside a 200 answer is never a refusal: the AppID keeps being asked', async () => {
+  // The second names the location: "unknown stop" (asked again in 30 min), still no refusal.
+  for (const [message, again] of [
+    ['Invalid appID', true],
+    ['Location 8989 is not available to this appID tier', false],
+  ]) {
+    const store = createMemoryStore();
+    const s = await setup({
+      store,
+      config: ONE,
+      api: createApi((call, a) =>
+        call.kind === 'arrivals' ? errorDoc(message) : defaultWorld(call, a),
+      ),
+    });
+    await s.begin();
+    await s.wait(10 * MINUTE);
+    await s.app.stop();
+    assert.doesNotMatch(statusEn(s.fake), /refused the AppID/, message);
+    assert.equal(store.data.refused ?? null, null, message);
+    assert.equal(s.api.count('arrivals') > 1, again, `${message}: asked again`);
+  }
 });
 
 test('the button retries a refused AppID once, 30 s apart; a success lifts the refusal', async (t) => {
@@ -386,18 +396,17 @@ test('no AppID: the status says so, nothing is sent', async (t) => {
   assert.deepEqual(published(s.fake, S(FEATURES.NEXT)), []);
 });
 
-test('another AppID has its own count; a quota day after tomorrow in /data is not believed', async () => {
+test('another AppID goes on with the count of the day; a quota day after tomorrow in /data is not believed', async () => {
   const SALT = '34'.repeat(16);
-  const print = printOf(SALT, 'quota', APP_ID);
-  let key2 = null;
-  for (let i = 0; i < 1000 && !key2; i += 1)
-    if (printOf(SALT, 'quota', other(i)) !== print) key2 = other(i);
-  assert.ok(key2);
+  const key2 = other(1);
   for (const [quota, key, sent] of [
-    [{ day: TODAY, count: 5000, key: print }, APP_ID, 0],
-    [{ day: TODAY, count: 5000, key: print }, key2, 1],
-    [{ day: '2027-01-15', count: 5000, key: print }, APP_ID, 1],
-    [{ day: '2026-12-05', count: 5000, key: print }, APP_ID, 0],
+    [{ day: TODAY, count: 5000 }, APP_ID, 0],
+    // The quota is the web services': another AppID goes on counting.
+    [{ day: TODAY, count: 5000 }, key2, 0],
+    // A key written by an older version is read and dropped.
+    [{ day: TODAY, count: 5000, key: 'ab' }, key2, 0],
+    [{ day: '2027-01-15', count: 5000 }, APP_ID, 1],
+    [{ day: '2026-12-05', count: 5000 }, APP_ID, 0],
   ]) {
     const store = createMemoryStore({ salt: SALT, quota });
     const s = await setup({ store, config: { ...ONE, app_id: key, daily_budget: '5000' } });
@@ -408,6 +417,7 @@ test('another AppID has its own count; a quota day after tomorrow in /data is no
       sent,
       `${key === APP_ID ? 'same' : 'other'} AppID, ${quota.day}`,
     );
+    assert.equal(store.data.quota.key, undefined);
   }
 });
 
@@ -450,7 +460,6 @@ test('a pause in /data longer than 12 h is not believed; a shorter one holds aft
 
 test('an unreadable /data is read again every 10 s; once readable, merged on the safe side', async (t) => {
   const SALT = 'ab'.repeat(16);
-  const print = printOf(SALT, 'quota', APP_ID);
   let readable = false;
   let data = null;
   let loads = 0;
@@ -478,10 +487,9 @@ test('an unreadable /data is read again every 10 s; once readable, merged on the
   await s.wait(30 * SECOND);
   assert.ok(loads - before >= 2 && loads - before <= 4, `${loads - before} reads in 30 s`);
   readable = true;
-  data = { salt: SALT, quota: { day: TODAY, count: 4950, key: print } };
+  data = { salt: SALT, quota: { day: TODAY, count: 4950 } };
   await s.wait(10 * SECOND);
   assert.equal(data.salt, SALT);
-  assert.equal(data.quota.key, print);
   assert.ok(data.quota.count >= 4950);
   await s.wait(4 * HOUR);
   assert.ok(s.api.calls.length <= 4 + 50, `${s.api.calls.length} requests`);
@@ -559,7 +567,7 @@ test('a quota day later than today (the clock went back) keeps counting on it', 
   const SALT = '56'.repeat(16);
   const store = createMemoryStore({
     salt: SALT,
-    quota: { day: '2026-12-05', count: 5000, key: printOf(SALT, 'quota', APP_ID) },
+    quota: { day: '2026-12-05', count: 5000 },
   });
   const s = await setup({ store, config: { ...ONE, daily_budget: '5000' } });
   t.after(() => s.app.stop());

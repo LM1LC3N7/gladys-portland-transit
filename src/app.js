@@ -70,7 +70,15 @@ import { buildDevices, isWatchDevice, watchIds } from './devices.js';
 import { M, configErrors, failure, formatTime, serviceName, watchLabel } from './i18n.js';
 import { createFileStore } from './store.js';
 import { portlandDay } from './time.js';
-import { alertText, countWithin, departureText, departures, sortAlerts, summary } from './watch.js';
+import {
+  alertText,
+  countWithin,
+  departureText,
+  departures,
+  labelOf,
+  sortAlerts,
+  summary,
+} from './watch.js';
 
 const SAVE_BOUND = 2 * SECOND;
 /** An unreadable /data is read again this often. */
@@ -303,7 +311,9 @@ export class TransitApp {
     const gen = this.gen;
     this.cancelTimers();
     const config = normalizeConfig(raw);
+    const before = this.config?.appId ?? null;
     this.config = config;
+    if (before && config.appId !== before) this.liftAppIdPauses();
     this.interval = this.plannedInterval(config);
     this.load();
     this.scheduleReload(gen);
@@ -311,8 +321,9 @@ export class TransitApp {
       this.logger.warn(`Configuration: field ${error.field} refused (${error.code})`);
     }
     // A refusal holds the refused AppID only (`isRefused`): another AppID is
-    // tried at once, even when its prints match. The pauses stay: they are
-    // the web services', not the AppID's.
+    // tried at once, even when its prints match. The pauses of the web
+    // services (5xx, Retry-After) stay; those the old AppID earned (429, a
+    // 401/403 without the text of the service) go (`liftAppIdPauses`).
     await this.publishDevices();
     if (gen !== this.gen) return;
     if (config.watches.length === 0) {
@@ -361,6 +372,11 @@ export class TransitApp {
       const pause = this.persisted.pause[service];
       if (!pause || !isTime(pause.until) || pause.until <= wall) continue;
       if (pause.until - wall > PAUSE_BELIEVED) continue;
+      // A pause the AppID of an earlier run earned does not hold this one.
+      if (pause.print && pause.print !== this.print('pause', config.appId)) {
+        this.liftPause(service);
+        continue;
+      }
       const until = mono + (pause.until - wall);
       if (this.pauseUntilMono[service] === null || this.pauseUntilMono[service] < until) {
         this.pauseUntilMono[service] = until;
@@ -370,6 +386,30 @@ export class TransitApp {
     await this.updateStatus(gen);
     if (gen !== this.gen) return;
     this.scheduleCycle(Math.min(wait, this.interval), gen);
+  }
+
+  /** Whether a pause is the AppID's (429, 401/403 without the text), not the service's. */
+  isAppIdPause(pause) {
+    return pause.kind === 'rate' || (pause.kind === 'http' && [401, 403].includes(pause.status));
+  }
+
+  liftPause(service) {
+    const pause = this.persisted.pause[service];
+    if (!pause) return;
+    this.pauseUntilMono[service] = null;
+    pause.until = null;
+    pause.status = null;
+    delete pause.print;
+  }
+
+  /** Another AppID: the pauses and 429 levels the old one earned go; the service's stay. */
+  liftAppIdPauses() {
+    for (const service of SERVICES) {
+      const pause = this.persisted.pause[service];
+      if (!pause) continue;
+      if (this.isAppIdPause(pause)) this.liftPause(service);
+      pause.level429 = 0;
+    }
   }
 
   /**
@@ -451,11 +491,11 @@ export class TransitApp {
       q.day <= tomorrow &&
       Number.isInteger(q.count) &&
       q.count >= 0 &&
-      q.count <= 2 * BUDGET_MAX &&
-      typeof q.key === 'string' &&
-      PRINT.test(q.key)
+      q.count <= 2 * BUDGET_MAX
     ) {
-      persisted.quota = q.day < today ? { ...q, day: today, count: 0 } : { ...q };
+      // The day and the count only: no print of the AppID (a key written by
+      // an older version is dropped).
+      persisted.quota = { day: q.day < today ? today : q.day, count: q.day < today ? 0 : q.count };
     }
     const r = data.refused;
     if (
@@ -477,6 +517,8 @@ export class TransitApp {
         status: Number.isInteger(p.status) && p.status >= 100 && p.status <= 599 ? p.status : null,
         level429: level(p.level429),
         level5xx: level(p.level5xx),
+        // Only the pause of the AppID (429, 401/403) carries a print of it.
+        ...(typeof p.print === 'string' && PRINT.test(p.print) ? { print: p.print } : {}),
       };
     }
     for (const [key, watch] of Object.entries(object(data.watches))) {
@@ -526,12 +568,11 @@ export class TransitApp {
     const memFingerprints = new Map(
       (config?.watches ?? []).map((w) => [watchKey(w), this.fingerprint(w)]),
     );
-    const memQuotaPrint = this.quotaPrint(key);
     const memRefusedHeld = this.isRefused();
     this.persisted = file;
-    const count = (q, p) => (q && q.key === p && q.day === today ? q.count : 0);
-    const most = Math.max(count(mem.quota, memQuotaPrint), count(file.quota, this.quotaPrint(key)));
-    if (key) file.quota = { day: today, count: most, key: this.quotaPrint(key) };
+    const count = (q) => (q && q.day === today ? q.count : 0);
+    const most = Math.max(count(mem.quota), count(file.quota));
+    if (key) file.quota = { day: today, count: most };
     if (key && memRefusedHeld) {
       file.refused = this.refusedPrints(key);
     } else if (key && this.accepted === key) {
@@ -575,11 +616,6 @@ export class TransitApp {
       .update(`${this.persisted.salt}\u0000${label}\u0000${key}`)
       .digest('hex')
       .slice(0, 2);
-  }
-
-  /** The print the count of the day belongs to: another AppID starts at 0. */
-  quotaPrint(key) {
-    return this.print('quota', key);
   }
 
   /**
@@ -785,15 +821,18 @@ export class TransitApp {
     return null;
   }
 
-  /** Today's count of the AppID, reset on a new Portland day or another AppID. */
+  /**
+   * Today's count of requests, reset on a new Portland day. It follows the
+   * AppID change: the quota is the web services', and no print of the good
+   * AppID is kept in /data to tell another one.
+   */
   quotaFor(wall = this.now()) {
     const day = portlandDay(wall);
-    const print = this.quotaPrint(this.config.appId);
     let q = this.persisted.quota;
     // A date before today starts a new day; a later one (the clock went back)
     // keeps counting on it, the safe side.
-    if (!q || q.key !== print || q.day < day) {
-      q = { day, count: 0, key: print };
+    if (!q || q.day < day) {
+      q = { day, count: 0 };
       this.persisted.quota = q;
     }
     return q;
@@ -960,8 +999,7 @@ export class TransitApp {
     const read = readArrivals(answer.json);
     if (!read.ok) {
       this.logger.warn(`Watch ${key}: arrivals not published (${read.kind})`);
-      if (read.kind === 'key_refused') this.refuse();
-      else if (read.kind === 'stop_missing') {
+      if (read.kind === 'stop_missing') {
         // An error for this stop: the AppID went through.
         this.answered();
         this.setMissing(watch);
@@ -1139,7 +1177,11 @@ export class TransitApp {
         if (at - alert.begin <= FRESH_ALERT) fresh.push(alert);
       }
     }
-    for (const alert of alerts) seen[alert.id] = wall;
+    // An alert that begins later is not "seen": it is announced at its beginning.
+    for (const alert of alerts) {
+      if (alert.begin !== null && alert.begin > at + 5 * MINUTE) continue;
+      seen[alert.id] = wall;
+    }
     // Bounded: entries not seen for 7 days go, then the oldest past SEEN_MAX.
     const kept = Object.entries(seen)
       .filter(([, when]) => wall - when <= SEEN_KEEP)
@@ -1209,6 +1251,14 @@ export class TransitApp {
     duration = Math.min(PAUSE_MAX, Math.max(PAUSE_MIN, duration));
     pause.kind = result.kind;
     pause.status = Number.isInteger(result.status) ? result.status : null;
+    // The pause of the AppID (429, 401/403 without the text) carries a salted
+    // 8-bit print of it, for as long as the pause lasts: after a restart,
+    // another AppID is not held by it.
+    if (this.isAppIdPause(pause)) {
+      pause.print = this.print('pause', this.config.appId);
+    } else {
+      delete pause.print;
+    }
     const mono = this.monotonic();
     // A shorter pause never replaces a longer one.
     this.pauseUntilMono[service] = Math.max(this.pauseUntilMono[service] ?? 0, mono + duration);
@@ -1226,6 +1276,9 @@ export class TransitApp {
   composeStatus() {
     const config = this.config;
     if (!config) return { connected: false, message: M.starting };
+    // What concerns the whole integration comes first (pauses, AppID, /data,
+    // configuration), then one line per stop: a long list of failing stops is
+    // shortened, never the warnings.
     const lines = { en: [], fr: [] };
     const push = (en, fr) => {
       lines.en.push(en);
@@ -1257,8 +1310,7 @@ export class TransitApp {
         );
       }
       const q = this.persisted.quota;
-      const used =
-        q && q.day === portlandDay(wall) && q.key === this.quotaPrint(config.appId) ? q.count : 0;
+      const used = q && q.day === portlandDay(wall) ? q.count : 0;
       push(
         `AppID: ${used} of ${config.dailyBudget} requests today (Portland date).`,
         `AppID : ${used} requêtes sur ${config.dailyBudget} aujourd'hui (date de Portland).`,
@@ -1280,6 +1332,7 @@ export class TransitApp {
           }
         : { en: '; no data yet', fr: ' ; pas encore de données' };
     const names = this.names();
+    const stopTexts = [];
     for (const watch of config.watches) {
       const key = watchKey(watch);
       const name = {
@@ -1290,14 +1343,16 @@ export class TransitApp {
       const dep = result?.dep ?? null;
       const alerts = result?.alerts ?? null;
       let depText;
+      let depShort = null;
+      let alertsShort = null;
       if (!dep) depText = { en: 'departures not read yet', fr: 'départs pas encore lus' };
       else if (dep.ok) {
         const stale = mono - dep.readMono > staleAfter;
         if (!stale) anyOk = true;
         const next = dep.next
           ? {
-              en: `next in ${dep.next.minutes} min (${dep.next.label})`,
-              fr: `prochain dans ${dep.next.minutes} min (${dep.next.label})`,
+              en: `next in ${dep.next.minutes} min (${labelOf(dep.next, 'en')})`,
+              fr: `prochain dans ${dep.next.minutes} min (${labelOf(dep.next, 'fr')})`,
             }
           : { en: 'no predicted departure', fr: 'aucun départ prévu' };
         depText = {
@@ -1308,6 +1363,7 @@ export class TransitApp {
         const w = why(dep.failure);
         const s = since(dep, staleAfter);
         depText = { en: `departures: ${w.en}${s.en}`, fr: `départs : ${w.fr}${s.fr}` };
+        depShort = { en: `departures: ${w.en}`, fr: `départs : ${w.fr}` };
       }
       let alertsText;
       if (!alerts) alertsText = { en: 'alerts not read yet', fr: 'alertes pas encore lues' };
@@ -1321,11 +1377,9 @@ export class TransitApp {
         const w = why(alerts.failure);
         const s = since(alerts, alertsStale);
         alertsText = { en: `alerts: ${w.en}${s.en}`, fr: `alertes : ${w.fr}${s.fr}` };
+        alertsShort = { en: `alerts: ${w.en}`, fr: `alertes : ${w.fr}` };
       }
-      push(
-        `${name.en}: ${depText.en}; ${alertsText.en}.`,
-        `${name.fr} : ${depText.fr} ; ${alertsText.fr}.`,
-      );
+      stopTexts.push({ name, depText, alertsText, depShort, alertsShort });
     }
     // Devices of ids no longer watched: never updated again.
     const current = new Set(config.watches.map((w) => watchIds(this.gladys, w).device));
@@ -1374,9 +1428,32 @@ export class TransitApp {
         "Le fichier d'état de /data est illisible : laissé tel quel, l'intégration tourne en mémoire (requêtes du jour comptées depuis 0).",
       );
     }
+    const line = (t, lang) =>
+      lang === 'en'
+        ? `${t.name.en}: ${t.depText.en}; ${t.alertsText.en}.`
+        : `${t.name.fr} : ${t.depText.fr} ; ${t.alertsText.fr}.`;
+    // Shortened: what failed, not since when, and stops that failed alike in one line.
+    const grouped = (lang) => {
+      const groups = new Map();
+      for (const t of stopTexts) {
+        const dep = (t.depShort ?? t.depText)[lang];
+        const alerts = (t.alertsShort ?? t.alertsText)[lang];
+        const key = `${dep}\u0000${alerts}`;
+        if (!groups.has(key)) groups.set(key, { names: [], dep, alerts });
+        groups.get(key).names.push(t.name[lang]);
+      }
+      return [...groups.values()].map((g) =>
+        lang === 'en'
+          ? `${g.names.join(', ')}: ${g.dep}; ${g.alerts}.`
+          : `${g.names.join(', ')} : ${g.dep} ; ${g.alerts}.`,
+      );
+    };
     const message = {};
     for (const lang of LANGS) {
-      message[lang] = [...lines[lang].join(' ')].slice(0, STATUS_MAX).join('');
+      const head = lines[lang].join(' ');
+      let text = [head, ...stopTexts.map((t) => line(t, lang))].join(' ');
+      if ([...text].length > STATUS_MAX) text = [head, ...grouped(lang)].join(' ');
+      message[lang] = cut(text, STATUS_MAX);
     }
     return { connected: anyOk, message };
   }
@@ -1397,6 +1474,12 @@ export class TransitApp {
       this.logger.warn(`Status not published (${err?.name ?? 'Error'})`);
     }
   }
+}
+
+/** A text cut to `max` characters, with "…" when cut. */
+function cut(text, max) {
+  const chars = [...text];
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`;
 }
 
 /** The flat data of the scene trigger (≤ 30 keys, texts bounded). */

@@ -101,7 +101,8 @@ test('arrivals: the time by status; canceled and drop-off only skipped; nothing 
 });
 
 test('arrivals: errors in a 200 answer, the envelope, the time of the answer', () => {
-  assert.deepEqual(readArrivals(errorDoc('Invalid appID')), { ok: false, kind: 'key_refused' });
+  // An error inside a 200 is never a refusal of the AppID.
+  assert.deepEqual(readArrivals(errorDoc('Invalid appID')), { ok: false, kind: 'api_error' });
   assert.deepEqual(readArrivals(errorDoc('Location id not found 99')), {
     ok: false,
     kind: 'stop_missing',
@@ -109,7 +110,7 @@ test('arrivals: errors in a 200 answer, the envelope, the time of the answer', (
   assert.deepEqual(readArrivals(errorDoc('Something else')), { ok: false, kind: 'api_error' });
   assert.deepEqual(readArrivals({ resultSet: { errorMessage: 'Invalid appID' } }), {
     ok: false,
-    kind: 'key_refused',
+    kind: 'api_error',
   });
   assert.deepEqual(readArrivals({}), { ok: false, kind: 'format' });
   assert.deepEqual(readArrivals(null), { ok: false, kind: 'format' });

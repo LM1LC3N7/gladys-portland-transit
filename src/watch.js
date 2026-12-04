@@ -38,8 +38,14 @@ export function departures(watch, read, at) {
   if (!location && mine.length === 0) return { ok: false, kind: 'stop_missing' };
   const seenRoutes = [];
   for (const a of mine) if (!seenRoutes.includes(a.route)) seenRoutes.push(a.route);
-  const concerned = filter.size > 0 ? [...filter] : seenRoutes;
+  // The request names this stop only: without a filter, every route the
+  // answer says is not reported concerns it, seen in the arrivals or not (an
+  // empty list is exactly what "not reported" looks like). An entry whose id
+  // cannot be read concerns all.
+  const notReported = [...read.reporting.routes].filter(([, status]) => status === 'notReported');
+  const concerned = filter.size > 0 ? [...filter] : notReported.map(([route]) => route);
   if (
+    read.reporting.unplaced ||
     read.reporting.locations.get(watch.id) === 'notReported' ||
     concerned.some((route) => read.reporting.routes.get(route) === 'notReported')
   ) {
@@ -56,7 +62,8 @@ export function departures(watch, read, at) {
       at: a.time,
       minutes,
       due: minutes === 0,
-      label: a.sign || t('en', 'routeLabel', { route: a.route }),
+      // Empty without a sign: worded in the language of the reader (`labelOf`).
+      label: a.sign,
       route: a.route,
       delayed: a.status === 'delayed',
       scheduled: !a.estimated,
@@ -76,7 +83,9 @@ const bound = (text, max) => {
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`;
 };
 
-const groupLabel = (d) => d.label;
+/** The label of a departure: its sign, else its route in the language asked. */
+export const labelOf = (d, language) => d.label || t(language, 'routeLabel', { route: d.route });
+const groupLabel = labelOf;
 
 /**
  * The summary text: the read time (so that a summary left behind by a
@@ -90,14 +99,14 @@ export function summary(departures, at, language) {
   if (shown.length === 0) {
     const first = departures[0];
     return bound(
-      `${head} · ${t(language, 'nextIn', { label: groupLabel(first), minutes: first.minutes })}`,
+      `${head} · ${t(language, 'nextIn', { label: groupLabel(first, language), minutes: first.minutes })}`,
       SUMMARY_MAX,
     );
   }
   const groups = new Map();
   for (const d of shown) {
-    const key = d.label;
-    if (!groups.has(key)) groups.set(key, { label: groupLabel(d), minutes: [] });
+    const key = groupLabel(d, language);
+    if (!groups.has(key)) groups.set(key, { label: key, minutes: [] });
     const group = groups.get(key);
     if (group.minutes.length < 3) group.minutes.push(d.minutes);
   }
@@ -115,7 +124,7 @@ export function departureText(d, at, language, which = 'next') {
   if (!d) {
     return t(language, which === 'next' ? 'noNext' : 'noSecond', { clock: formatClock(at) });
   }
-  const label = groupLabel(d);
+  const label = groupLabel(d, language);
   const notes = [formatClock(d.at)];
   if (d.delayed) notes.push(t(language, 'delayed'));
   if (d.scheduled) notes.push(t(language, 'scheduled'));

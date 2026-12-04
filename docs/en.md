@@ -6,8 +6,8 @@ there, in Gladys. The data comes from the public web services of TriMet\*
 (developer.trimet.org).
 
 This integration is unofficial: it is not affiliated with, sponsored by nor
-endorsed by TriMet, and it is not an official source; the views of this
-project are not those of TriMet. The data is provided as is, without warranty
+endorsed by TriMet\*, and it is not an official source; the views of this
+project are not those of TriMet\*. The data is provided as is, without warranty
 of accuracy: check the stop signs or trimet.org before you travel. It was
 **never tested with a real AppID** nor on a real Gladys installation by its
 author: the answers were simulated from the official documentation of the web
@@ -75,7 +75,9 @@ alerts that cancel service only, or the others.
 - A 429, a server error or an unexpected answer pauses that web service from 1
   or 2 minutes, doubled up to 6 hours (longer when the service asks for it
   with `Retry-After`, 6 hours at most); the other one goes on. A failure of
-  the alerts never pauses nor stops the arrivals.
+  the alerts never pauses nor stops the arrivals. A pause that the AppID
+  earned (a 429, a 401 or 403 without the text of the service) ends when you
+  type another AppID; a server error or a `Retry-After` pause stays.
 - If the web services **refuse the AppID** (HTTP 403 with their text "A valid
   appID is required", on the arrivals), nothing is sent with it any more, even
   after a restart, until you type another AppID or press **Show the last read
@@ -91,8 +93,10 @@ alerts that cancel service only, or the others.
 The AppID is kept by Gladys in its database, not shown again, and sent only to
 developer.trimet.org (in the address of each request, as the service
 requires). The integration does not write it to its logs, its status nor
-`/data`: there it keeps two salted 8-bit prints of a refused AppID (shared by
-countless AppIDs), enough to know "another AppID" after a restart.
+`/data`: there it keeps two salted 8-bit prints of a refused AppID, and one
+of an AppID whose 429 or 401/403 pause is running (shared by countless AppIDs),
+enough to know "another AppID" after a restart. The count of requests of the
+day does not depend on the AppID: another AppID goes on with it.
 
 ## Troubleshooting
 
@@ -111,6 +115,6 @@ stands, and how many requests the AppID used today. Common messages:
 The data is used under the
 [terms of use of developer.trimet.org](https://developer.trimet.org/terms_of_use.shtml)
 and the Web Services API terms accepted at registration: a limited, revocable
-license, the data provided as is, no TriMet logo, no TriMet mark in the name of
+license, the data provided as is, no TriMet\* logo, no TriMet\* mark in the name of
 the integration. Each user reads the web services with their own AppID from
 their own Gladys.

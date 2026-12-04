@@ -20,14 +20,8 @@
   {
     "name": "new Portland day never starts",
     "file": "src/app.js",
-    "from": "if (!q || q.key !== print || q.day < day) {",
-    "to": "if (!q || q.key !== print) {"
-  },
-  {
-    "name": "another AppID keeps the old count",
-    "file": "src/app.js",
-    "from": "if (!q || q.key !== print || q.day < day) {",
-    "to": "if (!q || q.day < day) {"
+    "from": "if (!q || q.day < day) {",
+    "to": "if (!q) {"
   },
   {
     "name": "quota day after tomorrow believed",
@@ -244,5 +238,89 @@
     "file": "src/config.js",
     "from": "    if (result.watch && watches.some((w) => w.id === result.watch.id)) {",
     "to": "    if (false) {"
+  },
+  {
+    "name": "not reported: entry without id ignored",
+    "file": "src/watch.js",
+    "from": "    read.reporting.unplaced ||\n",
+    "to": ""
+  },
+  {
+    "name": "not reported: route not seen ignored",
+    "file": "src/watch.js",
+    "from": "notReported.map(([route]) => route);",
+    "to": "seenRoutes;"
+  },
+  {
+    "name": "an AppID change lifts no pause",
+    "file": "src/app.js",
+    "from": "    if (before && config.appId !== before) this.liftAppIdPauses();\n",
+    "to": ""
+  },
+  {
+    "name": "an AppID change lifts the pauses of the service too",
+    "file": "src/app.js",
+    "from": "      if (this.isAppIdPause(pause)) this.liftPause(service);\n",
+    "to": "      this.liftPause(service);\n"
+  },
+  {
+    "name": "pause of another AppID held after a restart",
+    "file": "src/app.js",
+    "from": "if (pause.print && pause.print !== this.print('pause', config.appId)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "error in a 200 naming the appID is a refusal",
+    "file": "src/trimet.js",
+    "from": "    if (/loc(ation)?\\s*id|location|stop/i.test(error))",
+    "to": "    if (/appid/i.test(error)) return { ok: false, kind: 'key_refused' };\n    if (/loc(ation)?\\s*id|location|stop/i.test(error))"
+  },
+  {
+    "name": "print of the AppID kept with the count",
+    "file": "src/app.js",
+    "from": "      q = { day, count: 0 };",
+    "to": "      q = { day, count: 0, key: this.print('quota', this.config.appId) };"
+  },
+  {
+    "name": "status never shortened",
+    "file": "src/app.js",
+    "from": "if ([...text].length > STATUS_MAX) text",
+    "to": "if (false) text"
+  },
+  {
+    "name": "alert to come marked seen",
+    "file": "src/app.js",
+    "from": "      if (alert.begin !== null && alert.begin > at + 5 * MINUTE) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "label of a route always in English",
+    "file": "src/watch.js",
+    "from": "d.label || t(language, 'routeLabel'",
+    "to": "d.label || t('en', 'routeLabel'"
+  },
+  {
+    "name": "alerts spaced out after a spent budget",
+    "file": "src/app.js",
+    "from": "if (!['paused', 'budget'].includes(answer.kind)) this.alertsFailed(key, start);",
+    "to": "this.alertsFailed(key, start);"
+  },
+  {
+    "name": "success of the alerts keeps their pause",
+    "file": "src/app.js",
+    "from": "      this.pauseUntilMono.alerts = null;\n      delete this.persisted.pause.alerts;\n",
+    "to": ""
+  },
+  {
+    "name": "horizon not applied",
+    "file": "src/watch.js",
+    "from": "if (ahead < -LEAVING_GRACE || ahead > HORIZON) return null;",
+    "to": "if (ahead < -LEAVING_GRACE) return null;"
+  },
+  {
+    "name": "alert to come announced at once",
+    "file": "src/app.js",
+    "from": "if (alert.begin === null || alert.begin > at + 5 * MINUTE) continue;",
+    "to": "if (alert.begin === null) continue;"
   }
 ]

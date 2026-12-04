@@ -262,9 +262,14 @@ function readLocation(item) {
 
 const REPORTING = ['reportEstimatesOnly', 'canceled', 'reportSchedule', 'notReported'];
 
-/** `reportingStatus`: `{ locations: Map(id → status), routes: Map(id → status) }`, or null. */
+/**
+ * `reportingStatus`: `{ locations: Map(id → status), routes: Map(id → status),
+ * unplaced }`, or null. `unplaced`: an entry says "not reported" (or a status
+ * not known) without an id that can be read: the answer cannot tell which
+ * arrivals it concerns, so it concerns all of them.
+ */
 function readReporting(value) {
-  const empty = { locations: new Map(), routes: new Map() };
+  const empty = { locations: new Map(), routes: new Map(), unplaced: false };
   if (value === undefined || value === null) return empty;
   if (!isObject(value)) return null;
   const locations = readList(value.location);
@@ -280,6 +285,7 @@ function readReporting(value) {
       // An unknown status is kept as "not reported": the safe side.
       const status = REPORTING.includes(item.status) ? item.status : 'notReported';
       if (id) map.set(id, status);
+      else if (status === 'notReported') empty.unplaced = true;
     }
   }
   return empty;
@@ -287,9 +293,8 @@ function readReporting(value) {
 
 /**
  * An Arrivals V2 answer: `{ ok: true, at, arrivals, locations, reporting }`
- * (`at`: its `queryTime`), or `{ ok: false, kind }`: `key_refused` (an
- * error naming the AppID), `stop_missing` (an error naming the location),
- * `api_error` (another error), `no_date`, `format`, `unreadable` (an
+ * (`at`: its `queryTime`), or `{ ok: false, kind }`: `stop_missing` (an error
+ * naming the location), `api_error` (another error), `no_date`, `format`, `unreadable` (an
  * arrival that cannot be read: never published short).
  */
 export function readArrivals(json) {
@@ -297,7 +302,8 @@ export function readArrivals(json) {
   if (!root) return { ok: false, kind: 'format' };
   const error = readError(root.errorMessage);
   if (error !== null) {
-    if (/appid/i.test(error)) return { ok: false, kind: 'key_refused' };
+    // An error inside a 200 is never a refusal of the AppID: only the 403 of
+    // the service, with its text, is (see `getJson`).
     if (/loc(ation)?\s*id|location|stop/i.test(error)) return { ok: false, kind: 'stop_missing' };
     return { ok: false, kind: 'api_error' };
   }

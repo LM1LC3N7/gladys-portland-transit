@@ -21,3 +21,20 @@ the notes of the version's GitHub Release.
   kept in `/data`; the read interval stretched to fit it.
 - The scene trigger "New transit alert at a stop".
 - The button "Show the last read / retry the AppID".
+
+### Fixed
+
+- "No predicted departure" and the counter 0 are never published when the
+  service says the arrivals are not reported: an empty list, a route not seen
+  in the arrivals or an entry without readable id now count.
+- Another AppID lifts the pauses the old one earned (a 429, a 401 or 403 without
+  the text of the service), also after a restart; server-error pauses stay.
+- An error message naming the AppID inside a normal answer no longer refuses
+  the AppID for good.
+- `/data` keeps no print of the working AppID: the count of requests of the
+  day goes on when the AppID changes.
+- The status stays readable with six failing stops (a summary, the warnings
+  kept).
+- An alert that begins later is announced when it begins.
+- A departure without sign says "Ligne 20" in French.
+- `TriMet*` carries its asterisk at every mention in the texts.

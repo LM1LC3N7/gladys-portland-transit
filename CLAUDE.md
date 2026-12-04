@@ -52,13 +52,16 @@ Rules of the web services kept by the code: the AppID travels in the query strin
 URL is never logged nor shown, and an error says its kind only; each request is counted (per Portland day) and the
 count saved to /data before it leaves; the daily budget is never exceeded and the interval stretches to fit 90 % of
 it, alerts included; a refused AppID is only an HTTP 401/403 of the ARRIVALS whose body says "A valid appID is
-required" (or an `errorMessage` naming the appID): any other 401/403, and any of the alerts, is an unexpected answer
+required" (never an `errorMessage` of a 200 answer): any other 401/403, and any of the alerts, is an unexpected answer
 (pause); a refused AppID is never sent again until it changes or the button's retry succeeds (in the process the
-refused AppID itself, in memory; after a restart two salted 8-bit prints must both match); never sooner than the
+refused AppID itself, in memory; after a restart two salted 8-bit prints must both match); the pauses of the AppID
+(429, 401/403 without the text) end with it (in memory and, by a salted 8-bit print kept with the pause, after a
+restart), the 5xx and `Retry-After` pauses stay; the count of the day carries no print of the AppID; never sooner than the
 interval (restart, reconnection, unchanged configuration, Discovery; the button only retries a refused AppID);
 nothing published for a failed, stale (`queryTime` far from `Date`, or not newer than the previous one) or
-unreadable answer, nor "no departure" when the service says the arrivals are not reported. Terms of use: no TriMet
-mark in the name, no TriMet logo, "TriMet*" only to identify the data with the notice, "unofficial" said.
+unreadable answer, nor "no departure" when the service says the arrivals are not reported (an empty list, a route not seen, an entry
+without id included). Terms of use: no TriMet\*
+mark in the name, no TriMet\* logo, "TriMet*" only to identify the data with the notice, "unofficial" said.
 
 ## Rules
 
