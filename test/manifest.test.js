@@ -98,6 +98,14 @@ test('terms of use: no mark of the provider in the name, no affiliation, marks n
   for (const lang of ['en', 'fr'])
     assert.match(manifest.config_schema[0].description[lang], notice);
   assert.match(read('THIRD_PARTY_NOTICES.md'), /limited, revocable license/);
+  // Every mention of the mark but the notice itself carries the asterisk.
+  const mentions = read('THIRD_PARTY_NOTICES.md')
+    .split('\n')
+    .filter((line) => !/registered trademarks of TriMet\./.test(line))
+    .join('\n')
+    .match(/TriMet(?![\w./])\*?/g);
+  assert.ok(mentions.length >= 5);
+  assert.deepEqual([...new Set(mentions)], ['TriMet*']);
 });
 
 test('the cover is an 800 x 534 PNG', () => {

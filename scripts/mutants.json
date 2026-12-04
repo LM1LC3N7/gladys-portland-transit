@@ -266,7 +266,7 @@
   {
     "name": "pause of another AppID held after a restart",
     "file": "src/app.js",
-    "from": "if (pause.print && pause.print !== this.print('pause', config.appId)) {",
+    "from": "if (pause.print && !this.pauseHolds(pause.print, config.appId)) {",
     "to": "if (false) {"
   },
   {
@@ -322,5 +322,29 @@
     "file": "src/app.js",
     "from": "if (alert.begin === null || alert.begin > at + 5 * MINUTE) continue;",
     "to": "if (alert.begin === null) continue;"
+  },
+  {
+    "name": "one print enough for a pause",
+    "file": "src/app.js",
+    "from": "print.a === p.a && print.b === p.b",
+    "to": "print.a === p.a"
+  },
+  {
+    "name": "merged pause keeps the prints of the old salt",
+    "file": "src/app.js",
+    "from": "        if (m.print && key) m.print = this.pausePrints(key);\n",
+    "to": ""
+  },
+  {
+    "name": "error inside a 200 does not pause",
+    "file": "src/app.js",
+    "from": "        this.startPause('arrivals', read);\n",
+    "to": ""
+  },
+  {
+    "name": "no gap between requests",
+    "file": "src/app.js",
+    "from": "const wait = this.lastRequestMono + REQUEST_GAP - this.monotonic();",
+    "to": "const wait = 0;"
   }
 ]

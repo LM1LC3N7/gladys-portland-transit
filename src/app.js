@@ -373,7 +373,7 @@ export class TransitApp {
       if (!pause || !isTime(pause.until) || pause.until <= wall) continue;
       if (pause.until - wall > PAUSE_BELIEVED) continue;
       // A pause the AppID of an earlier run earned does not hold this one.
-      if (pause.print && pause.print !== this.print('pause', config.appId)) {
+      if (pause.print && !this.pauseHolds(pause.print, config.appId)) {
         this.liftPause(service);
         continue;
       }
@@ -388,9 +388,27 @@ export class TransitApp {
     this.scheduleCycle(Math.min(wait, this.interval), gen);
   }
 
-  /** Whether a pause is the AppID's (429, 401/403 without the text), not the service's. */
+  /**
+   * Whether a pause is the AppID's (429, 401/403 without the text, an error
+   * inside a 200), not the service's.
+   */
   isAppIdPause(pause) {
-    return pause.kind === 'rate' || (pause.kind === 'http' && [401, 403].includes(pause.status));
+    return (
+      pause.kind === 'rate' ||
+      pause.kind === 'api_error' ||
+      (pause.kind === 'http' && [401, 403].includes(pause.status))
+    );
+  }
+
+  /** The two prints of the AppID a pause carries (two labels, 8 bits each). */
+  pausePrints(key) {
+    return key ? { a: this.print('pause-a', key), b: this.print('pause-b', key) } : null;
+  }
+
+  /** Whether a pause print is the AppID's: both prints must match. */
+  pauseHolds(print, key) {
+    const p = this.pausePrints(key);
+    return Boolean(p) && print.a === p.a && print.b === p.b;
   }
 
   liftPause(service) {
@@ -518,7 +536,9 @@ export class TransitApp {
         level429: level(p.level429),
         level5xx: level(p.level5xx),
         // Only the pause of the AppID (429, 401/403) carries a print of it.
-        ...(typeof p.print === 'string' && PRINT.test(p.print) ? { print: p.print } : {}),
+        ...(p.print && PRINT.test(p.print.a) && PRINT.test(p.print.b)
+          ? { print: { a: p.print.a, b: p.print.b } }
+          : {}),
       };
     }
     for (const [key, watch] of Object.entries(object(data.watches))) {
@@ -584,6 +604,8 @@ export class TransitApp {
       const f = file.pause[service];
       if (m && isTime(m.until) && (!f || !isTime(f.until) || f.until < m.until)) {
         file.pause[service] = m;
+        // The prints of memory were made with the salt of memory.
+        if (m.print && key) m.print = this.pausePrints(key);
       }
     }
     if (isTime(mem.lastAttemptAt) && !(file.lastAttemptAt >= mem.lastAttemptAt)) {
@@ -1003,6 +1025,10 @@ export class TransitApp {
         // An error for this stop: the AppID went through.
         this.answered();
         this.setMissing(watch);
+      } else if (read.kind === 'api_error') {
+        // An error inside a 200 (an AppID the service does not know, say) is
+        // no refusal, but asking again every interval would be endless.
+        this.startPause('arrivals', read);
       }
       this.recordFailure(watch, 'dep', read);
       return;
@@ -1105,6 +1131,7 @@ export class TransitApp {
       let kind = fresh.kind ?? (read.ok ? null : read.kind);
       if (!kind && read.at !== null && Math.abs(read.at - fresh.at) > STAMP_SKEW) kind = 'stale';
       if (kind) {
+        if (kind === 'api_error') this.startPause('alerts', { kind });
         this.alertsFailed(key, start);
         this.logger.warn(`Watch ${key}: alerts not published (${kind})`);
         this.recordFailure(watch, 'alerts', { kind, detail: fresh.detail });
@@ -1252,10 +1279,10 @@ export class TransitApp {
     pause.kind = result.kind;
     pause.status = Number.isInteger(result.status) ? result.status : null;
     // The pause of the AppID (429, 401/403 without the text) carries a salted
-    // 8-bit print of it, for as long as the pause lasts: after a restart,
+    // 8-bit prints of it, for as long as the pause lasts: after a restart,
     // another AppID is not held by it.
     if (this.isAppIdPause(pause)) {
-      pause.print = this.print('pause', this.config.appId);
+      pause.print = this.pausePrints(this.config.appId);
     } else {
       delete pause.print;
     }

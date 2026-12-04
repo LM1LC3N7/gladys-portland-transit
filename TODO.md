@@ -51,7 +51,7 @@
   (secondary), pauses that web service ("unexpected answer"), never a refusal. Kept as two salted 8-bit prints
   under two labels in `/data` (never the AppID; both must match after a restart: 1 in 65,536); in the process, the
   refused AppID itself is compared (memory only): a new AppID is always tried. A change of the AppID also lifts
-  the pauses the old one earned (429, 401/403 without the text; after a restart, by a salted 8-bit print kept
+  the pauses the old one earned (429, 401/403 without the text; after a restart, by two salted 8-bit prints kept
   with the pause); the 5xx and `Retry-After` pauses are the service's and stay. Lifted by a success of the button's retry (one request, 30 s at least after the previous one).
 - **Statuses of an arrival**: `estimated` (the estimate), `scheduled` (the schedule, said "scheduled time"),
   `delayed` ("status of service is uncertain": the estimate, else the schedule, said "service uncertain"),

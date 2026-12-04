@@ -27,6 +27,7 @@ import {
   arrivalsDoc,
   createApi,
   defaultWorld,
+  errorDoc,
   json,
   location,
   published,
@@ -39,6 +40,10 @@ const ONE = { app_id: APP_ID, stop1_id: '8989' };
 const other = (n) => ['OTHER', 'APPID', String(n).padStart(10, '0')].join('');
 const printOf = (salt, label, key) =>
   createHash('sha256').update(`${salt}\u0000${label}\u0000${key}`).digest('hex').slice(0, 2);
+const pausePrint = (salt, key) => ({
+  a: printOf(salt, 'pause-a', key),
+  b: printOf(salt, 'pause-b', key),
+});
 
 // --- I1: "not reported" ---------------------------------------------------------
 
@@ -166,7 +171,7 @@ test('after a restart, a pause carries the print of the AppID that earned it: an
       status,
       level429: 3,
       level5xx: 3,
-      ...(key ? { print: printOf(SALT, 'pause', key) } : {}),
+      ...(key ? { print: pausePrint(SALT, key) } : {}),
     },
   });
   for (const [name, saved, key, sent] of [
@@ -195,11 +200,113 @@ test('the pause of the AppID is written with its print, and the print goes with 
   );
   const s = await setup({ store, api, config: ONE });
   await s.begin();
-  assert.match(store.data.pause.arrivals.print, /^[0-9a-f]{2}$/);
+  assert.match(store.data.pause.arrivals.print.a, /^[0-9a-f]{2}$/);
+  assert.match(store.data.pause.arrivals.print.b, /^[0-9a-f]{2}$/);
+  assert.deepEqual(
+    store.data.pause.arrivals.print,
+    pausePrint(store.data.salt, APP_ID),
+    'two prints, two labels',
+  );
   assert.doesNotMatch(JSON.stringify(store.data), new RegExp(APP_ID));
   mode = 'ok';
   await s.wait(3 * MINUTE);
   assert.equal(store.data.pause.arrivals, undefined, 'a success ends the pause');
+  await s.app.stop();
+});
+
+test('after a restart, a new AppID sharing one print of the pause is still tried', async () => {
+  const SALT = '3c'.repeat(16);
+  const held = pausePrint(SALT, APP_ID);
+  let twin = null;
+  for (let i = 0; i < 20000 && !twin; i += 1) {
+    const candidate = other(i);
+    if (
+      printOf(SALT, 'pause-a', candidate) === held.a &&
+      printOf(SALT, 'pause-b', candidate) !== held.b
+    ) {
+      twin = candidate;
+    }
+  }
+  assert.ok(twin, 'a twin of the first print was found');
+  const pause = {
+    arrivals: {
+      until: START + 30 * MINUTE,
+      kind: 'rate',
+      status: 429,
+      level429: 1,
+      level5xx: 0,
+      print: held,
+    },
+  };
+  for (const [key, sent] of [
+    [twin, true],
+    [APP_ID, false],
+  ]) {
+    const store = createMemoryStore({ salt: SALT, lastAttemptAt: START - HOUR, pause });
+    const s = await setup({ store, config: { ...ONE, app_id: key } });
+    await s.begin();
+    await s.wait(5 * MINUTE);
+    assert.equal(s.api.count('arrivals') > 0, sent, key);
+    await s.app.stop();
+  }
+});
+
+test('a pause taken from memory when /data becomes readable carries the prints of the salt of the file', async () => {
+  const SALT = '5e'.repeat(16);
+  let readable = false;
+  let data = { salt: SALT };
+  const store = {
+    load: () =>
+      readable ? { status: 'ok', data: structuredClone(data) } : { status: 'unreadable', data: {} },
+    async save(next) {
+      data = structuredClone(next);
+    },
+  };
+  const api = createApi((call, a) =>
+    call.kind === 'arrivals'
+      ? json({}, { status: 429, date: a.clock.now() })
+      : defaultWorld(call, a),
+  );
+  const s = await setup({ store, api, config: ONE });
+  await s.app.start(ONE);
+  await s.wait(31 * SECOND);
+  assert.equal(s.api.count('arrivals'), 1);
+  readable = true;
+  await s.wait(20 * SECOND);
+  await s.app.stop();
+  assert.equal(data.salt, SALT);
+  assert.deepEqual(data.pause.arrivals.print, pausePrint(SALT, APP_ID));
+});
+
+test('a 200 "Invalid appID" pauses the service (growing), never a refusal; another AppID is tried at once', async () => {
+  const store = createMemoryStore();
+  const api = createApi((call, a) =>
+    call.kind === 'arrivals' ? errorDoc('Invalid appID') : defaultWorld(call, a),
+  );
+  const s = await setup({ store, api, config: ONE });
+  await s.begin();
+  await s.wait(30 * MINUTE);
+  const sent = s.api.count('arrivals');
+  assert.ok(sent >= 3 && sent <= 8, `${sent} requests in 30 min`);
+  assert.equal(store.data.pause.arrivals.kind, 'api_error');
+  assert.equal(store.data.refused ?? null, null);
+  assert.doesNotMatch(statusEn(s.fake), /refused the AppID/);
+  // The same for the alerts (their own back-off aside, the pause is the service's).
+  const alerts = await setup({
+    store: createMemoryStore(),
+    config: ONE,
+    api: createApi((call, a) =>
+      call.kind === 'alerts' ? errorDoc('Invalid appID') : defaultWorld(call, a),
+    ),
+  });
+  await alerts.begin();
+  await alerts.wait(10 * MINUTE);
+  assert.equal(alerts.app.persisted.pause.alerts?.kind, 'api_error');
+  await alerts.app.stop();
+  const before = s.api.count('arrivals');
+  await s.app.start({ ...ONE, app_id: other(5) });
+  await s.wait(70 * SECOND);
+  assert.ok(s.api.count('arrivals') > before, 'another AppID is tried at once');
   await s.app.stop();
 });
 

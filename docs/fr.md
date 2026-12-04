@@ -82,8 +82,8 @@ service supprimé, ou les autres.
   en pause de 1 ou 2 minutes, doublée jusqu'à 6 heures (plus longue si le
   service la demande par `Retry-After`, 6 heures au plus) ; l'autre continue.
   Un échec des alertes ne met pas en pause ni n'arrête les passages. Une
-  pause que l'AppID a méritée (un 429, un 401 ou 403 sans le texte du service)
-  prend fin quand vous saisissez un autre AppID ; une erreur serveur ou une
+  pause que l'AppID a méritée (un 429, un 401 ou 403 sans le texte du service, une
+  erreur dans une réponse normale) prend fin quand vous saisissez un autre AppID ; une erreur serveur ou une
   pause `Retry-After` reste.
 - Si les services web **refusent l'AppID** (HTTP 403 avec leur texte « A valid
   appID is required », sur les passages), plus rien n'est envoyé avec lui,
@@ -102,8 +102,8 @@ L'AppID est gardé par Gladys dans sa base, pas réaffiché, et envoyé seulemen
 developer.trimet.org (dans l'adresse de chaque requête, comme le service
 l'exige). L'intégration ne l'écrit ni dans ses journaux, ni dans son statut,
 ni dans `/data` : elle y garde deux empreintes salées de 8 bits d'un AppID
-refusé, et une d'un AppID dont une pause 429 ou 401/403 court (partagées par
-d'innombrables AppID), assez pour reconnaître « un autre AppID » après un
+refusé, et deux d'un AppID dont la dernière pause est un 429, un 401/403 ou une erreur
+dans une réponse 200 (gardées jusqu'au prochain succès), assez pour reconnaître « un autre AppID » après un
 redémarrage. Le compte de requêtes du jour ne dépend pas de l'AppID : un autre
 AppID le poursuit.
 

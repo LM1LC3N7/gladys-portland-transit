@@ -55,7 +55,7 @@ it, alerts included; a refused AppID is only an HTTP 401/403 of the ARRIVALS who
 required" (never an `errorMessage` of a 200 answer): any other 401/403, and any of the alerts, is an unexpected answer
 (pause); a refused AppID is never sent again until it changes or the button's retry succeeds (in the process the
 refused AppID itself, in memory; after a restart two salted 8-bit prints must both match); the pauses of the AppID
-(429, 401/403 without the text) end with it (in memory and, by a salted 8-bit print kept with the pause, after a
+(429, 401/403 without the text, an error inside a 200) end with it (in memory and, by two salted 8-bit prints kept with the pause, after a
 restart), the 5xx and `Retry-After` pauses stay; the count of the day carries no print of the AppID; never sooner than the
 interval (restart, reconnection, unchanged configuration, Discovery; the button only retries a refused AppID);
 nothing published for a failed, stale (`queryTime` far from `Date`, or not newer than the previous one) or
