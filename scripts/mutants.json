@@ -336,15 +336,33 @@
     "to": ""
   },
   {
-    "name": "error inside a 200 does not pause",
+    "name": "error naming the AppID does not pause the service",
     "file": "src/app.js",
-    "from": "        this.startPause('arrivals', read);\n",
-    "to": ""
+    "from": "if (namesAppId(answer.json)) this.startPause('arrivals', read);",
+    "to": "if (namesAppId(answer.json)) this.setErroring(watch);"
   },
   {
     "name": "no gap between requests",
     "file": "src/app.js",
     "from": "const wait = this.lastRequestMono + REQUEST_GAP - this.monotonic();",
     "to": "const wait = 0;"
+  },
+  {
+    "name": "any error inside a 200 pauses the whole service",
+    "file": "src/app.js",
+    "from": "else this.setErroring(watch);",
+    "to": "else this.startPause('arrivals', read);"
+  },
+  {
+    "name": "every stop in error does not pause the service",
+    "file": "src/app.js",
+    "from": "      this.startPause('arrivals', { kind: 'api_error' });\n",
+    "to": ""
+  },
+  {
+    "name": "stop in error always read again at the first delay",
+    "file": "src/app.js",
+    "from": "Math.min(before.delay * 2, ERROR_RETRY_MAX)",
+    "to": "before.delay"
   }
 ]

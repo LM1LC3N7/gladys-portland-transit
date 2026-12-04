@@ -57,6 +57,9 @@ export const ALERTS_SLACK = 5 * SECOND;
 export const ALERTS_RETRY_MAX = HOUR;
 /** A stop the service does not know is asked again after this. */
 export const MISSING_RETRY = 30 * MINUTE;
+/** A stop that answers an error inside a 200: read again after 2 min, doubled up to 30 min. */
+export const ERROR_RETRY_FIRST = 2 * MINUTE;
+export const ERROR_RETRY_MAX = 30 * MINUTE;
 
 /** Pauses after a 429 and a server error, doubled each time, bounded. */
 export const PAUSE_429_FIRST = 2 * MINUTE;

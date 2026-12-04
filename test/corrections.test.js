@@ -466,3 +466,64 @@ test('a success of the alerts ends their pause and their levels: a new failure s
   assert.ok(n >= 3);
   assert.equal(store.data.pause.alerts.level5xx, 1, 'starts again at the first level');
 });
+
+// --- r3 N1: an error inside a 200 for one stop never stops the others --------------------
+
+const TWO = { app_id: APP_ID, stop1_id: '8989', stop2_id: '7787' };
+const stopOf = (call) => call.params.get('locIDs');
+
+test('one stop answers an error inside a 200: it backs off alone, the other is read at every round', async (t) => {
+  const store = createMemoryStore();
+  const api = createApi((call, a) =>
+    call.kind === 'arrivals' && stopOf(call) === '8989'
+      ? errorDoc('Internal processing problem')
+      : defaultWorld(call, a),
+  );
+  const s = await setup({ store, api, config: TWO });
+  t.after(() => s.app.stop());
+  await s.begin();
+  await s.wait(10 * MINUTE);
+  const of = (stop) => s.api.calls.filter((c) => c.kind === 'arrivals' && stopOf(c) === stop);
+  assert.ok(of('7787').length >= 10, `${of('7787').length} reads of the healthy stop`);
+  const bad = of('8989').length;
+  assert.ok(bad >= 2 && bad <= 5, `${bad} reads of the stop in error`);
+  // The gaps grow: 2 min, then 4, then 8.
+  const gaps = of('8989')
+    .map((c, i, all) => (i ? c.at - all[i - 1].at : 0))
+    .slice(1);
+  assert.ok(
+    gaps.every((g, i) => i === 0 || g > gaps[i - 1]),
+    `gaps ${gaps}`,
+  );
+  assert.equal(store.data.pause?.arrivals ?? null, null, 'no pause of the service');
+  assert.deepEqual(published(s.fake, F(2, '7787', FEATURES.DEPARTURES)).at(-1), 2);
+});
+
+test('every stop of the round answers an error inside a 200: the service rests (growing)', async (t) => {
+  const store = createMemoryStore();
+  const api = createApi((call, a) =>
+    call.kind === 'arrivals' ? errorDoc('Internal processing problem') : defaultWorld(call, a),
+  );
+  const s = await setup({ store, api, config: TWO });
+  t.after(() => s.app.stop());
+  await s.begin();
+  await s.wait(30 * MINUTE);
+  assert.equal(store.data.pause.arrivals.kind, 'api_error');
+  const sent = s.api.count('arrivals');
+  assert.ok(sent >= 4 && sent <= 12, `${sent} requests in 30 min`);
+});
+
+test('an error naming the AppID, from one stop of two, still pauses the service (never a refusal)', async (t) => {
+  const store = createMemoryStore();
+  const api = createApi((call, a) =>
+    call.kind === 'arrivals' && stopOf(call) === '8989'
+      ? errorDoc('Invalid appID')
+      : defaultWorld(call, a),
+  );
+  const s = await setup({ store, api, config: TWO });
+  t.after(() => s.app.stop());
+  await s.begin();
+  await s.wait(5 * MINUTE);
+  assert.equal(store.data.pause.arrivals.kind, 'api_error');
+  assert.equal(store.data.refused ?? null, null);
+});

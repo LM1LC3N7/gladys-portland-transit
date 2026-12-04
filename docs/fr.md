@@ -85,6 +85,10 @@ service supprimé, ou les autres.
   pause que l'AppID a méritée (un 429, un 401 ou 403 sans le texte du service, une
   erreur dans une réponse normale) prend fin quand vous saisissez un autre AppID ; une erreur serveur ou une
   pause `Retry-After` reste.
+- Un arrêt qui répond une erreur dans une réponse normale est relu moins souvent
+  (après 2 minutes, puis deux fois plus tard, 30 minutes au plus) pendant que les
+  autres arrêts continuent à chaque tour. Le service ne se met en pause que si
+  tous les arrêts d'un tour sont en erreur, ou si le texte de l'erreur nomme l'AppID.
 - Si les services web **refusent l'AppID** (HTTP 403 avec leur texte « A valid
   appID is required », sur les passages), plus rien n'est envoyé avec lui,
   même après un redémarrage, tant que vous ne saisissez pas un autre AppID ou

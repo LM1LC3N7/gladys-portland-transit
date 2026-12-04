@@ -79,6 +79,10 @@ alerts that cancel service only, or the others.
   earned (a 429, a 401 or 403 without the text of the service, an error
   inside a normal answer) ends when you
   type another AppID; a server error or a `Retry-After` pause stays.
+- A stop that answers an error inside a normal answer is read less often (after
+  2 minutes, then twice as late, 30 minutes at most) while the other stops go on
+  at every round. The service rests only when every stop of a round is in error,
+  or when the error text names the AppID.
 - If the web services **refuse the AppID** (HTTP 403 with their text "A valid
   appID is required", on the arrivals), nothing is sent with it any more, even
   after a restart, until you type another AppID or press **Show the last read

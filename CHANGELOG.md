@@ -39,9 +39,11 @@ the notes of the version's GitHub Release.
 - A departure without sign says "Ligne 20" in French.
 - `TriMet*` carries its asterisk at every mention in the texts (the third-party
   notices too).
-- An error message inside a normal answer (an unknown AppID, say) now pauses
-  the web service (1 minute, doubled) instead of asking again every interval;
-  it is still never a refusal.
+- An error message inside a normal answer no longer pauses the arrivals of all
+  stops: the stop in error is read again after 2 minutes, doubled up to 30
+  minutes, and the other stops are read at every round. The service rests only
+  when every stop of a round is in error, or when the text names the AppID
+  (a pause, never a refusal).
 - The print kept with a pause is two salted 8-bit prints, both to match after a
   restart, and it follows the salt of `/data` when memory and file are merged.
 - The real-clock test no longer fails at random (half the gap, not 0.9).

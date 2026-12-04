@@ -48,6 +48,8 @@ import {
   FEATURES,
   FRESH_ALERT,
   MINUTE,
+  ERROR_RETRY_FIRST,
+  ERROR_RETRY_MAX,
   MISSING_RETRY,
   PAUSE_429_FIRST,
   PAUSE_5XX_FIRST,
@@ -65,7 +67,7 @@ import {
   STAMP_SKEW,
 } from './constants.js';
 import { normalizeConfig, watchKey } from './config.js';
-import { alertsUrl, arrivalsUrl, getJson, readAlerts, readArrivals } from './trimet.js';
+import { alertsUrl, arrivalsUrl, getJson, namesAppId, readAlerts, readArrivals } from './trimet.js';
 import { buildDevices, isWatchDevice, watchIds } from './devices.js';
 import { M, configErrors, failure, formatTime, serviceName, watchLabel } from './i18n.js';
 import { createFileStore } from './store.js';
@@ -155,6 +157,11 @@ export class TransitApp {
     this.learnt = new Map();
     /** Per watch: `{ fingerprint, mono }`, an id the service does not know (asked again later). */
     this.missing = new Map();
+    /** Per watch: `{ fingerprint, mono, delay }`, an error inside a 200 (read again later, the delay doubled). */
+    this.erroring = new Map();
+    /** The round's arrivals: the stops in error (read or held back) and how many were read. */
+    this.roundErrors = new Set();
+    this.roundErrorReads = 0;
     /** Per watch: `{ dueMono, level }` of the next alerts read. */
     this.alertsDue = new Map();
     /** Per watch: `{ fingerprint, dep, alerts }`, what the status tells. */
@@ -339,7 +346,7 @@ export class TransitApp {
     const fingerprints = new Map(
       config.watches.map((watch) => [watchKey(watch), this.fingerprint(watch)]),
     );
-    for (const map of [this.results, this.learnt, this.missing]) {
+    for (const map of [this.results, this.learnt, this.missing, this.erroring]) {
       for (const [key, entry] of [...map]) {
         if (entry.fingerprint !== fingerprints.get(key)) map.delete(key);
       }
@@ -615,7 +622,7 @@ export class TransitApp {
     for (const watch of config?.watches ?? []) {
       const wk = watchKey(watch);
       const next = this.fingerprint(watch);
-      for (const map of [this.results, this.learnt, this.missing]) {
+      for (const map of [this.results, this.learnt, this.missing, this.erroring]) {
         const entry = map.get(wk);
         if (entry && entry.fingerprint === memFingerprints.get(wk)) entry.fingerprint = next;
       }
@@ -812,11 +819,21 @@ export class TransitApp {
     await this.persist();
     this.saveFailed = this.lastSaveFailed;
     if (gen !== this.gen) return;
+    this.roundErrors = new Set();
+    this.roundErrorReads = 0;
     for (const watch of this.config.watches) {
       if (gen !== this.gen) return;
       await this.readArrivalsOf(gen, watch);
     }
     if (gen !== this.gen) return;
+    // Every stop answered an error: the service itself is in trouble, so it
+    // rests. One stop in error never stops the others (it backs off alone).
+    if (
+      this.roundErrorReads > 0 &&
+      this.config.watches.every((watch) => this.roundErrors.has(watchKey(watch)))
+    ) {
+      this.startPause('arrivals', { kind: 'api_error' });
+    }
     await this.readAllAlerts(gen, start);
     if (gen !== this.gen) return;
     await this.persist();
@@ -959,6 +976,24 @@ export class TransitApp {
     return !!entry && mono - entry.mono < MISSING_RETRY - ALERTS_SLACK;
   }
 
+  /** Whether the stop answered an error inside a 200 a short while ago. */
+  isErroring(watch, mono) {
+    const entry = this.erroring.get(watchKey(watch));
+    return !!entry && mono - entry.mono < entry.delay - ALERTS_SLACK;
+  }
+
+  /** A stop in error is read again later: 2 min, then twice as late, 30 min at most. */
+  setErroring(watch) {
+    const key = watchKey(watch);
+    const fingerprint = this.fingerprint(watch);
+    const before = this.erroring.get(key);
+    const delay =
+      before && before.fingerprint === fingerprint
+        ? Math.min(before.delay * 2, ERROR_RETRY_MAX)
+        : ERROR_RETRY_FIRST;
+    this.erroring.set(key, { fingerprint, mono: this.monotonic(), delay });
+  }
+
   setMissing(watch) {
     this.missing.set(watchKey(watch), {
       fingerprint: this.fingerprint(watch),
@@ -1000,6 +1035,11 @@ export class TransitApp {
       this.recordFailure(watch, 'dep', { kind: 'stop_missing' });
       return;
     }
+    if (!this.probing && this.isErroring(watch, this.monotonic())) {
+      this.roundErrors.add(key);
+      this.recordFailure(watch, 'dep', { kind: 'api_error' });
+      return;
+    }
     const url = arrivalsUrl(this.config.appId, watch.id, this.urls.arrivals);
     const answer = await this.keyedCall('arrivals', url, gen);
     if (answer === null || gen !== this.gen) return;
@@ -1026,9 +1066,13 @@ export class TransitApp {
         this.answered();
         this.setMissing(watch);
       } else if (read.kind === 'api_error') {
-        // An error inside a 200 (an AppID the service does not know, say) is
-        // no refusal, but asking again every interval would be endless.
-        this.startPause('arrivals', read);
+        // An error inside a 200 is no refusal. When it names the AppID, the
+        // service rests (the AppID is the same for every stop); otherwise
+        // this stop alone is read less often, the others go on.
+        this.roundErrors.add(key);
+        this.roundErrorReads += 1;
+        if (namesAppId(answer.json)) this.startPause('arrivals', read);
+        else this.setErroring(watch);
       }
       this.recordFailure(watch, 'dep', read);
       return;
@@ -1048,6 +1092,7 @@ export class TransitApp {
       return;
     }
     this.missing.delete(key);
+    this.erroring.delete(key);
     this.learn(watch, { name: result.name, routes: result.routes, queryAt: read.at });
     await this.onDepartures(watch, result.departures, read.at, gen);
   }

@@ -208,6 +208,12 @@ function readError(value) {
   return readString(isObject(value) ? value.content : value, 300);
 }
 
+/** Whether the error of an answer names the AppID ("Invalid appID"). */
+export function namesAppId(json) {
+  const root = isObject(json) && isObject(json.resultSet) ? json.resultSet : null;
+  return /app\s*id/i.test(root ? (readError(root.errorMessage) ?? '') : '');
+}
+
 // --- Arrivals V2 -----------------------------------------------------------------
 
 const STATUSES = ['estimated', 'scheduled', 'delayed', 'canceled'];
