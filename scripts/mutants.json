@@ -1,0 +1,248 @@
+[
+  {
+    "name": "budget of the day not checked",
+    "file": "src/app.js",
+    "from": "    if (q.count >= this.config.dailyBudget) return { ok: false, kind: 'budget' };\n",
+    "to": ""
+  },
+  {
+    "name": "count saved after the request",
+    "file": "src/app.js",
+    "from": "    q.count += 1;\n    // Not written",
+    "to": "    // Not written"
+  },
+  {
+    "name": "count not saved before the request",
+    "file": "src/app.js",
+    "from": "    await this.persist();\n    if (this.lastSaveFailed) this.saveFailed = true;\n    if (gen !== this.gen) return null;\n    this.lastKeyedMono",
+    "to": "    if (gen !== this.gen) return null;\n    this.lastKeyedMono"
+  },
+  {
+    "name": "new Portland day never starts",
+    "file": "src/app.js",
+    "from": "if (!q || q.key !== print || q.day < day) {",
+    "to": "if (!q || q.key !== print) {"
+  },
+  {
+    "name": "another AppID keeps the old count",
+    "file": "src/app.js",
+    "from": "if (!q || q.key !== print || q.day < day) {",
+    "to": "if (!q || q.day < day) {"
+  },
+  {
+    "name": "quota day after tomorrow believed",
+    "file": "src/app.js",
+    "from": "      q.day <= tomorrow &&\n",
+    "to": ""
+  },
+  {
+    "name": "alerts not counted in the plan",
+    "file": "src/app.js",
+    "from": "      const room = config.dailyBudget * BUDGET_SHARE - alertsPerDay;",
+    "to": "      const room = config.dailyBudget * BUDGET_SHARE;"
+  },
+  {
+    "name": "interval not stretched",
+    "file": "src/app.js",
+    "from": "      seconds = Math.max(seconds, Math.ceil((86400 * stops) / room));",
+    "to": "      seconds = Math.max(seconds, 0);"
+  },
+  {
+    "name": "refusal not detected (403 text)",
+    "file": "src/trimet.js",
+    "from": "const kind = text !== null && APPID_REFUSED.test(text) ? 'appid' : 'http';",
+    "to": "const kind = 'http';"
+  },
+  {
+    "name": "any 403 is a refusal",
+    "file": "src/trimet.js",
+    "from": "const kind = text !== null && APPID_REFUSED.test(text) ? 'appid' : 'http';",
+    "to": "const kind = 'appid';"
+  },
+  {
+    "name": "alerts 403 is a refusal",
+    "file": "src/app.js",
+    "from": "if (!result.ok && result.kind === 'appid' && service !== 'arrivals') {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "refused AppID sent again",
+    "file": "src/app.js",
+    "from": "    if (this.isRefused() && !(this.probing && service === 'arrivals')) return 'key_refused';\n",
+    "to": ""
+  },
+  {
+    "name": "one print enough after a restart",
+    "file": "src/app.js",
+    "from": "    return r.a === p.a && r.b === p.b;",
+    "to": "    return r.a === p.a;"
+  },
+  {
+    "name": "memory comparison ignored",
+    "file": "src/app.js",
+    "from": "    if (this.refusedKey !== undefined) return this.refusedKey === key;\n",
+    "to": ""
+  },
+  {
+    "name": "success does not lift the refusal",
+    "file": "src/app.js",
+    "from": "      this.refusedKey = undefined;\n      this.persisted.refused = null;\n      this.logger.info('The AppID was accepted again');",
+    "to": "      this.logger.info('The AppID was accepted again');"
+  },
+  {
+    "name": "button retries too soon",
+    "file": "src/app.js",
+    "from": "    if (last === null || this.monotonic() - last >= REFRESH_MIN * SECOND) {",
+    "to": "    if (true) {"
+  },
+  {
+    "name": "429 not doubled",
+    "file": "src/app.js",
+    "from": "      duration = PAUSE_429_FIRST * 2 ** (pause.level429 - 1);",
+    "to": "      duration = PAUSE_429_FIRST;"
+  },
+  {
+    "name": "Retry-After ignored",
+    "file": "src/app.js",
+    "from": "    if (Number.isFinite(result.retryAfter) && result.retryAfter > duration) {",
+    "to": "    if (false) {"
+  },
+  {
+    "name": "pause not bounded to 6 h",
+    "file": "src/app.js",
+    "from": "    duration = Math.min(PAUSE_MAX, Math.max(PAUSE_MIN, duration));",
+    "to": "    duration = Math.max(PAUSE_MIN, duration);"
+  },
+  {
+    "name": "pause in /data not restored",
+    "file": "src/app.js",
+    "from": "      if (this.pauseUntilMono[service] === null || this.pauseUntilMono[service] < until) {",
+    "to": "      if (false) {"
+  },
+  {
+    "name": "long pause in /data believed",
+    "file": "src/app.js",
+    "from": "      if (pause.until - wall > PAUSE_BELIEVED) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "restart reads at once",
+    "file": "src/app.js",
+    "from": "        wait = Math.max(0, last + this.interval - wall);",
+    "to": "        wait = 0;"
+  },
+  {
+    "name": "future attempt believed",
+    "file": "src/app.js",
+    "from": "    else if (isTime(last) && last > this.now()) {",
+    "to": "    else if (false) {"
+  },
+  {
+    "name": "unreadable /data overwritten",
+    "file": "src/app.js",
+    "from": "    if (!this.loaded || this.storeStatus === 'unreadable') return false;",
+    "to": "    if (!this.loaded) return false;"
+  },
+  {
+    "name": "old copy published",
+    "file": "src/app.js",
+    "from": "    if (Math.abs(read.at - fresh.at) > STAMP_SKEW || (before !== null && read.at <= before)) {",
+    "to": "    if (Math.abs(read.at - fresh.at) > STAMP_SKEW) {"
+  },
+  {
+    "name": "stamp skew not checked",
+    "file": "src/app.js",
+    "from": "    if (Math.abs(read.at - fresh.at) > STAMP_SKEW || (before !== null && read.at <= before)) {",
+    "to": "    if (before !== null && read.at <= before) {"
+  },
+  {
+    "name": "clock skew not checked",
+    "file": "src/app.js",
+    "from": "    if (Math.abs(skew) > CLOCK_SKEW) {",
+    "to": "    if (false) {"
+  },
+  {
+    "name": "not reported published",
+    "file": "src/watch.js",
+    "from": "    return { ok: false, kind: 'not_reported' };",
+    "to": "    return { ok: true, departures: [], name: null, routes: [], known: true };"
+  },
+  {
+    "name": "canceled counted",
+    "file": "src/watch.js",
+    "from": "    if (a.skip) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "unknown stop published empty",
+    "file": "src/watch.js",
+    "from": "  if (!location && mine.length === 0) return { ok: false, kind: 'stop_missing' };\n",
+    "to": ""
+  },
+  {
+    "name": "unknown stop asked every round",
+    "file": "src/app.js",
+    "from": "    return !!entry && mono - entry.mono < MISSING_RETRY - ALERTS_SLACK;",
+    "to": "    return false;"
+  },
+  {
+    "name": "unknown status accepted",
+    "file": "src/trimet.js",
+    "from": "  if (!stop || !route || !status) return null;",
+    "to": "  if (!stop || !route) return null;"
+  },
+  {
+    "name": "alerts failure not spaced",
+    "file": "src/app.js",
+    "from": "        if (!['paused', 'budget'].includes(answer.kind)) this.alertsFailed(key, start);\n",
+    "to": ""
+  },
+  {
+    "name": "ended alert counted",
+    "file": "src/app.js",
+    "from": "      const current = read.alerts.filter((a) => a.end === null || a.end > at);",
+    "to": "      const current = read.alerts;"
+  },
+  {
+    "name": "first read announces",
+    "file": "src/app.js",
+    "from": "    if (!baseline) {\n      for (const alert of sortAlerts(alerts)) {",
+    "to": "    {\n      for (const alert of sortAlerts(alerts)) {"
+  },
+  {
+    "name": "old alert announced",
+    "file": "src/app.js",
+    "from": "        if (at - alert.begin <= FRESH_ALERT) fresh.push(alert);",
+    "to": "        fresh.push(alert);"
+  },
+  {
+    "name": "ids saved after the events",
+    "file": "src/app.js",
+    "from": "    if (fresh.length > 0) await this.persist();\n",
+    "to": ""
+  },
+  {
+    "name": "scene storm unbounded",
+    "file": "src/app.js",
+    "from": "    for (const alert of fresh.slice(0, SCENE_EVENTS_PER_READ)) {",
+    "to": "    for (const alert of fresh) {"
+  },
+  {
+    "name": "merge takes the smaller count",
+    "file": "src/app.js",
+    "from": "    const most = Math.max(",
+    "to": "    const most = Math.min("
+  },
+  {
+    "name": "body not bounded",
+    "file": "src/trimet.js",
+    "from": "    if (size > max) {",
+    "to": "    if (false) {"
+  },
+  {
+    "name": "same stop twice accepted",
+    "file": "src/config.js",
+    "from": "    if (result.watch && watches.some((w) => w.id === result.watch.id)) {",
+    "to": "    if (false) {"
+  }
+]

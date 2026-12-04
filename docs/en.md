@@ -1,61 +1,116 @@
-# Demo Devices Template
+# Portland Transit Arrivals
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+The **next arrivals** (buses, light rail, streetcar, commuter rail) at up to
+six stops of the Portland, Oregon area, and the **service alerts** in effect
+there, in Gladys. The data comes from the public web services of TriMet\*
+(developer.trimet.org).
 
-## What you get
+This integration is unofficial: it is not affiliated with, sponsored by nor
+endorsed by TriMet, and it is not an official source; the views of this
+project are not those of TriMet. The data is provided as is, without warranty
+of accuracy: check the stop signs or trimet.org before you travel. It was
+**never tested with a real AppID** nor on a real Gladys installation by its
+author: the answers were simulated from the official documentation of the web
+services; only the answer without a valid AppID was seen live.
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+\* TriMet and TransitTracker are registered trademarks of TriMet. All rights reserved.
 
-## Configuration
+## Get started
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+1. **Register for a free AppID** on the
+   [developer site](https://developer.trimet.org/appid/registration/),
+   accepting its terms of use. The AppID arrives by e-mail. An AppID unused
+   for 6 months is deleted by the provider.
+2. **Find the stop ids.** The stop id ("Stop ID") is the number shown on the
+   sign of the stop and in the trip planner of trimet.org (e.g. 8989).
+3. **Install the integration**, type the AppID and the stop ids in its
+   configuration, and save. Open the **Discover** tab and press **Add** on
+   each stop. Its name becomes the name the web services give the stop ("SE
+   Stark & 92nd, Westbound (stop)") after the first read, unless you typed one.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+**One device per stop.** A device belongs to a slot and its stop id: if you
+type another id in a slot, the integration offers a new device; the old one
+is no longer updated and keeps its last values (the configuration page lists
+it under "Not updated any more": delete it in Gladys). Changing the routes
+filter keeps the device. The same stop id in two slots is refused.
 
-## Actions
+## What each device shows
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+| Feature                       | Type    | Content                                                                                                             |
+| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| Next departure                | text    | "20 To Gresham TC in 4 min (12:51)", "due" under a minute, "scheduled time" (no live estimate), "service uncertain" |
+| Following departure           | text    | the same for the next one                                                                                           |
+| Predicted departures (30 min) | counter | for scenes, e.g. "more than 0"                                                                                      |
+| Departures                    | text    | "12:47 · 20 To Gresham TC 4, 9 min · 15 To Gateway TC 11 min"                                                       |
+| Alerts in effect              | counter | alerts of the stop and of the routes seen there (or of the routes of the filter)                                    |
+| Alert                         | text    | the first alert (service canceled first, then the latest begun) and how many more                                   |
 
-## Scenes
+The times are Portland times. Every read publishes every value: a departure
+that is gone becomes "No following departure (read 12:48)", never a number
+left behind. A failed, stale or unreadable read publishes **nothing** (no 0):
+the configuration page says why and since when. Canceled arrivals and
+drop-off only arrivals are not departures. When the web services say the
+arrivals of the stop or of one of its routes are **not reported** (for
+example in snow and ice), nothing is published: "no departure" would be false.
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+The scene trigger **New transit alert at a stop** fires once for an alert
+seen for the first time at a watched stop, when it began within the last 24
+hours (the first read only learns the alerts already there). You can keep the
+alerts that cancel service only, or the others.
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+## Requests and quota
 
-## Dashboard
+- One Arrivals request per stop and per read (a stop the service does not know
+  does not hold the others), and every 5 minutes one Alerts request per stop.
+  One request at a time, 1 s apart at least. The read interval is 60 s by
+  default, 30 s at least.
+- The developer site grants each AppID **1,000,000 requests a day** by
+  default ("Why register?" page, read on 2026-12-04). The integration keeps its
+  own **daily budget** (10,000 by default, setting "Daily budget"): it counts
+  the requests of the Portland day, writes the count to `/data` before each
+  request (a restart keeps it), and stretches the read interval when the
+  planned reads and alerts would not fit 90 % of the budget (the status says
+  "Reads every N s"). When the budget is spent, nothing is sent until the next
+  Portland day.
+- A 429, a server error or an unexpected answer pauses that web service from 1
+  or 2 minutes, doubled up to 6 hours (longer when the service asks for it
+  with `Retry-After`, 6 hours at most); the other one goes on. A failure of
+  the alerts never pauses nor stops the arrivals.
+- If the web services **refuse the AppID** (HTTP 403 with their text "A valid
+  appID is required", on the arrivals), nothing is sent with it any more, even
+  after a restart, until you type another AppID or press **Show the last read
+  / retry the AppID**, which sends one request with it (30 s at least after
+  the previous one). A success lifts the refusal. Another 401 or 403, and any
+  401 or 403 of the alerts, is not taken as a refusal.
+- A restart, a reconnection, a saved configuration that did not change and
+  Discovery do not read sooner than the interval. The button reads only to
+  retry a refused AppID, as said above.
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+## Your AppID
+
+The AppID is kept by Gladys in its database, not shown again, and sent only to
+developer.trimet.org (in the address of each request, as the service
+requires). The integration does not write it to its logs, its status nor
+`/data`: there it keeps two salted 8-bit prints of a refused AppID (shared by
+countless AppIDs), enough to know "another AppID" after a restart.
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+The message at the top of the configuration page tells where each stop
+stands, and how many requests the AppID used today. Common messages:
+
+- "The web services do not know this stop id": check the id; asked again after
+  30 minutes.
+- "The answer is an old one": the answer is dated well before its HTTP date,
+  or repeats the previous one (a cache): nothing is published.
+- "Differs from the clock of this machine": set the clock of the machine that
+  runs Gladys.
+
+## Terms of use
+
+The data is used under the
+[terms of use of developer.trimet.org](https://developer.trimet.org/terms_of_use.shtml)
+and the Web Services API terms accepted at registration: a limited, revocable
+license, the data provided as is, no TriMet logo, no TriMet mark in the name of
+the integration. Each user reads the web services with their own AppID from
+their own Gladys.

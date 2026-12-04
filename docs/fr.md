@@ -1,67 +1,124 @@
-# Template de démonstration
+# Portland Transit Arrivals
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Les **prochains passages** (bus, métro léger, tramway, train de banlieue) à
+six arrêts au plus de la région de Portland (Oregon), et les **alertes de
+service** en cours, dans Gladys. Les données viennent des services web publics
+de TriMet\* (developer.trimet.org).
 
-## Ce que vous obtenez
+Cette intégration n'est pas officielle : elle est sans lien avec TriMet, ni
+parrainée ni approuvée par elle, et ce n'est pas une source officielle ; les
+avis de ce projet ne sont pas ceux de TriMet. Les données sont fournies telles
+quelles, sans garantie d'exactitude : vérifiez les panneaux des arrêts ou
+trimet.org avant de partir. Elle n'a **jamais été testée avec un vrai AppID**
+ni sur une vraie installation de Gladys par son auteur : les réponses ont été
+simulées d'après la documentation officielle des services web ; seule la
+réponse sans AppID valide a été vue en vrai.
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+\* TriMet and TransitTracker are registered trademarks of TriMet. All rights reserved.
 
-## Configuration
+## Pour commencer
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+1. **Demandez un AppID gratuit** sur le
+   [site développeur](https://developer.trimet.org/appid/registration/), en
+   acceptant ses conditions d'utilisation. L'AppID arrive par e-mail. Un AppID
+   inutilisé pendant 6 mois est supprimé par le fournisseur.
+2. **Trouvez les identifiants d'arrêt.** L'identifiant (« Stop ID ») est le
+   numéro affiché sur le panneau de l'arrêt et dans le planificateur de
+   trimet.org (ex. 8989).
+3. **Installez l'intégration**, saisissez l'AppID et les identifiants dans sa
+   configuration, et enregistrez. Ouvrez l'onglet **Découverte** et appuyez sur
+   **Ajouter** pour chaque arrêt. Son nom devient celui que les services web
+   donnent à l'arrêt (« SE Stark & 92nd, Westbound (arrêt) ») après la première
+   lecture, sauf si vous en avez saisi un.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+**Un appareil par arrêt.** Un appareil appartient à un emplacement et à son
+identifiant : si vous saisissez un autre identifiant dans un emplacement,
+l'intégration propose un nouvel appareil ; l'ancien n'est plus mis à jour et
+garde ses dernières valeurs (la page de configuration le liste sous « Plus mis
+à jour » : supprimez-le dans Gladys). Changer le filtre de lignes garde
+l'appareil. Le même arrêt dans deux emplacements est refusé.
 
-## Actions
+## Ce que montre chaque appareil
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+| Fonction                | Type     | Contenu                                                                                                                 |
+| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Prochain départ         | texte    | « 20 To Gresham TC dans 4 min (12:51) », « à l'approche » sous une minute, « horaire théorique », « service incertain » |
+| Départ suivant          | texte    | la même chose pour le suivant                                                                                           |
+| Départs prévus (30 min) | compteur | pour les scènes, ex. « plus de 0 »                                                                                      |
+| Départs                 | texte    | « 12:47 · 20 To Gresham TC 4, 9 min · 15 To Gateway TC 11 min »                                                         |
+| Alertes en cours        | compteur | alertes de l'arrêt et des lignes vues à l'arrêt (ou des lignes du filtre)                                               |
+| Alerte                  | texte    | la première alerte (service supprimé d'abord, puis la plus récente) et combien d'autres                                 |
 
-## Scènes
+Les heures sont celles de Portland. Chaque lecture publie toutes les valeurs :
+un départ disparu devient « Aucun départ suivant (lu à 12:48) », pas un nombre
+laissé en place. Une lecture en échec, périmée ou illisible ne publie **rien**
+(pas de 0) : la page de configuration dit pourquoi et depuis quand. Les
+passages supprimés et ceux réservés à la descente ne sont pas des départs.
+Quand les services web disent que les passages de l'arrêt ou d'une de ses
+lignes **ne sont pas annoncés** (neige, verglas…), rien n'est publié : « aucun
+départ » serait faux.
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+Le déclencheur de scène **Nouvelle alerte de transport à un arrêt** se
+déclenche une fois pour une alerte vue pour la première fois à un arrêt suivi,
+si elle a commencé dans les dernières 24 heures (la première lecture apprend
+seulement les alertes déjà là). Vous pouvez garder seulement les alertes de
+service supprimé, ou les autres.
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+## Requêtes et quota
 
-## Tableau de bord
+- Une requête Arrivals par arrêt et par lecture (un arrêt inconnu du service
+  ne bloque pas les autres), et toutes les 5 minutes une requête Alerts par
+  arrêt. Une requête à la fois, espacées d'au moins 1 s. L'intervalle de
+  lecture est de 60 s par défaut, 30 s au moins.
+- Le site développeur accorde à chaque AppID **1 000 000 de requêtes par jour**
+  par défaut (page « Why register? », lue le 2026-12-04). L'intégration tient
+  son propre **budget quotidien** (10 000 par défaut, réglage « Budget
+  quotidien ») : elle compte les requêtes du jour de Portland, écrit le compte
+  dans `/data` avant chaque requête (un redémarrage le garde), et allonge
+  l'intervalle quand les lectures et alertes prévues ne tiendraient pas dans
+  90 % du budget (le statut dit « Lectures toutes les N s »). Budget épuisé :
+  plus rien n'est envoyé avant le jour suivant de Portland.
+- Un 429, une erreur serveur ou une réponse inattendue mettent ce service web
+  en pause de 1 ou 2 minutes, doublée jusqu'à 6 heures (plus longue si le
+  service la demande par `Retry-After`, 6 heures au plus) ; l'autre continue.
+  Un échec des alertes ne met pas en pause ni n'arrête les passages.
+- Si les services web **refusent l'AppID** (HTTP 403 avec leur texte « A valid
+  appID is required », sur les passages), plus rien n'est envoyé avec lui,
+  même après un redémarrage, tant que vous ne saisissez pas un autre AppID ou
+  n'appuyez pas sur **Voir la dernière lecture / réessayer l'AppID**, qui envoie
+  une requête avec lui (30 s au moins après la précédente). Un succès lève le
+  refus. Un autre 401 ou 403, et tout 401 ou 403 des alertes, n'est pas pris
+  pour un refus.
+- Un redémarrage, une reconnexion, une configuration enregistrée sans
+  changement et la Découverte ne lisent pas plus tôt que l'intervalle. Le
+  bouton ne lit que pour réessayer un AppID refusé, comme dit plus haut.
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+## Votre AppID
+
+L'AppID est gardé par Gladys dans sa base, pas réaffiché, et envoyé seulement à
+developer.trimet.org (dans l'adresse de chaque requête, comme le service
+l'exige). L'intégration ne l'écrit ni dans ses journaux, ni dans son statut,
+ni dans `/data` : elle y garde deux empreintes salées de 8 bits d'un AppID
+refusé (partagées par d'innombrables AppID), assez pour reconnaître « un autre
+AppID » après un redémarrage.
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+Le message en haut de la page de configuration dit où en est chaque arrêt, et
+combien de requêtes l'AppID a utilisées aujourd'hui. Messages courants :
+
+- « Les services web ne connaissent pas cet identifiant d'arrêt » : vérifiez
+  l'identifiant ; redemandé après 30 minutes.
+- « La réponse est ancienne » : la réponse est datée bien avant sa date HTTP,
+  ou répète la précédente (un cache) : rien n'est publié.
+- « Diffère de l'horloge de cette machine » : réglez l'horloge de la machine
+  qui fait tourner Gladys.
+
+## Conditions d'utilisation
+
+Les données sont utilisées selon les
+[conditions d'utilisation de developer.trimet.org](https://developer.trimet.org/terms_of_use.shtml)
+et les conditions de l'API Web Services acceptées à l'inscription : licence
+limitée et révocable, données fournies telles quelles, pas de logo TriMet, pas
+de marque TriMet dans le nom de l'intégration. Chaque utilisateur lit les
+services web avec son propre AppID depuis son propre Gladys.

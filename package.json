@@ -1,8 +1,8 @@
 {
-  "name": "gladys-integration-template-js",
-  "version": "1.0.0",
+  "name": "gladys-portland-transit",
+  "version": "0.1.0",
   "private": true,
-  "description": "Official starter template to build an external integration for Gladys Assistant with the JavaScript SDK.",
+  "description": "Unofficial Portland, Oregon transit integration for Gladys Assistant: next arrivals at your stops and service alerts, read from the public web services of developer.trimet.org (Arrivals V2, Alerts V2) with your own free AppID.",
   "type": "module",
   "main": "index.js",
   "scripts": {
@@ -10,10 +10,17 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test"
+    "test": "node --test --test-timeout=60000",
+    "audit": "npm audit --omit=dev",
+    "cover": "node scripts/cover.mjs",
+    "validate:manifest": "npx --yes github:GladysAssistant/integration-store ."
   },
   "engines": {
     "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LM1LC3N7/gladys-portland-transit.git"
   },
   "dependencies": {
     "@gladysassistant/integration-sdk": "^0.16.1"
