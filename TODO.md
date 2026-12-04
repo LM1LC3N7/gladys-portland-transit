@@ -77,3 +77,7 @@
   one before anything that can throw). "An AppID change lifts the refusal" is equivalent
   for the refusal only (the in-memory comparison already lets any other AppID through); for the pauses it is not
   (review r1): it has its own mutants.
+
+## Next patch
+
+- Review r4 minors (`_lots/lot28/reviews/portland-transit-r4.md`): m1, the per-stop backoff is kept in memory only (after a restart the stop is read once and the backoff restarts at 2 min): persist it or document it; m2, `adopt()` (`src/app.js:609-617`) does not apply a pause found in /data when /data, unreadable at start, becomes readable (429 pause of 5 h: 60 requests in 30 min, budget kept); m3, 4 mutants survive on the per-stop backoff (`app.js:1095, 349, 832, 1039`), first `isErroring` without the stop fingerprint check; m4, TODO.md lacks the per-stop backoff decision and still says 54 mutants (61).
